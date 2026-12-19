@@ -1,0 +1,13 @@
+# Copy this file to db.properties and fill in your MySQL credentials,
+# or set environment variables:
+#   SPENDWISE_STORAGE_MODE (auto | mysql | file)
+#   SPENDWISE_DB_URL
+#   SPENDWISE_DB_USER
+#   SPENDWISE_DB_PASSWORD
+#   SPENDWISE_DATA_DIR
+
+storage.mode=auto
+db.url=jdbc:mysql://localhost:3306/spendwise?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+db.user=
+db.password=
+data.dir=data
