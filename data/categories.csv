@@ -1,0 +1,18 @@
+category_id,category_name,category_type
+1,incomeee,INCOME
+2,exspenseee,EXPENSE
+3,General,INCOME
+4,Salary,INCOME
+5,Freelance,INCOME
+6,Business,INCOME
+7,Investments,INCOME
+8,Other Income,INCOME
+9,General,EXPENSE
+10,Food & Dining,EXPENSE
+11,Shopping,EXPENSE
+12,Transport,EXPENSE
+13,Bills & Utilities,EXPENSE
+14,Education,EXPENSE
+15,Entertainment,EXPENSE
+16,Health,EXPENSE
+17,Other Expense,EXPENSE

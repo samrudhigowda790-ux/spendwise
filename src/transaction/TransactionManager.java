@@ -1,5 +1,7 @@
 package transaction;
 
+import persistence.SpendWiseRepository;
+
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,6 +17,17 @@ import java.util.Set;
  */
 public class TransactionManager {
     private final List<Transaction> transactions = new ArrayList<>();
+    private SpendWiseRepository repository;
+
+    public void setRepository(SpendWiseRepository repository) {
+        this.repository = repository;
+    }
+
+    public void loadFromRepository() {
+        if (repository != null) {
+            loadTransactions(repository.loadTransactions());
+        }
+    }
 
     // --- Create ---
     public Transaction addTransaction(Transaction transaction) {
@@ -23,6 +36,9 @@ public class TransactionManager {
         }
         if (findIndexById(transaction.getId()) != -1) {
             throw new IllegalArgumentException("Duplicate transaction ID: " + transaction.getId());
+        }
+        if (repository != null) {
+            repository.saveTransaction(transaction);
         }
         transactions.add(transaction);
         return transaction;
@@ -124,6 +140,9 @@ public class TransactionManager {
         existing.setCategory(category);
         existing.setDate(date);
         existing.setDescription(description);
+        if (repository != null) {
+            repository.updateTransaction(existing);
+        }
         return true;
     }
 
@@ -139,6 +158,9 @@ public class TransactionManager {
         if (idx == -1) {
             return false;
         }
+        if (repository != null) {
+            repository.updateTransaction(updated);
+        }
         transactions.set(idx, updated);
         return true;
     }
@@ -148,6 +170,9 @@ public class TransactionManager {
         int idx = findIndexById(id);
         if (idx == -1) {
             return false;
+        }
+        if (repository != null) {
+            repository.deleteTransaction(transactions.get(idx).getId());
         }
         transactions.remove(idx);
         return true;
