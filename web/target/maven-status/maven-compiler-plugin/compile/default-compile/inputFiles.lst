@@ -25,11 +25,13 @@ C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\..\src\transaction\TransactionM
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\..\src\transaction\TransactionType.java
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\..\src\validation\InputValidator.java
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\..\src\validation\ValidationException.java
+C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\config\CorsConfig.java
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\config\SpendWiseConfig.java
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\controller\AnalyticsController.java
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\controller\BudgetController.java
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\controller\CategoryController.java
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\controller\GlobalExceptionHandler.java
+C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\controller\GoalController.java
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\controller\HealthController.java
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\controller\TransactionController.java
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\dto\BudgetRequest.java
@@ -37,7 +39,10 @@ C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\dto\CategoryRequest.java
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\dto\CategoryResponse.java
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\dto\ErrorResponse.java
+C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\dto\GoalRequest.java
+C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\dto\GoalResponse.java
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\dto\TransactionRequest.java
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\dto\TransactionResponse.java
+C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\service\GoalService.java
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\service\SpendWiseService.java
 C:\Users\Samrudhi\OneDrive\Desktop\spendwise\web\src\main\java\com\spendwise\web\SpendWiseApplication.java

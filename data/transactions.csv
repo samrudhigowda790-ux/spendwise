@@ -2,3 +2,4 @@ id,type,amount,category_name,tx_date,description,source,recurring,payment_mode,v
 TXN-C43BECD2,INCOME,2000.0,General,2026-12-19,,General,false,,
 TXN-1D77FE2C,EXPENSE,70.0,exspenseee,2026-12-19,momo,,false,UPI,
 TXN-019737D2,EXPENSE,330.0,Food & Dining,2026-12-20,snacks,,false,UPI,village mart
+TXN-37C7CE67,INCOME,500.0,General,2026-12-20,hacathon,General,false,,

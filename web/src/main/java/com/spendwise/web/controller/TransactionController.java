@@ -25,8 +25,17 @@ public class TransactionController {
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String month,
-            @RequestParam(required = false) String search) {
-        return service.listTransactions(type, category, month, search);
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate) {
+        return service.listTransactions(type, category, month, search, startDate, endDate);
+    }
+
+    @GetMapping(value = "/export", produces = "text/csv")
+    public ResponseEntity<String> exportCsv() {
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"spendwise-transactions.csv\"")
+                .body(service.exportTransactionsCsv());
     }
 
     @GetMapping("/{id}")

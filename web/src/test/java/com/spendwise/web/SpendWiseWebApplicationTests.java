@@ -45,6 +45,16 @@ class SpendWiseWebApplicationTests {
     }
 
     @Test
+    void corsPreflightAllowsConfiguredOrigin() throws Exception {
+        mockMvc.perform(options("/api/transactions")
+                        .header("Origin", "http://localhost:8080")
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers", "Content-Type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:8080"));
+    }
+
+    @Test
     void defaultCategoriesAreInitializedAndProtected() throws Exception {
         MvcResult res = mockMvc.perform(get("/api/categories"))
                 .andExpect(status().isOk())
@@ -181,5 +191,31 @@ class SpendWiseWebApplicationTests {
         mockMvc.perform(delete("/api/budgets/" + budgetId)).andExpect(status().isOk());
         mockMvc.perform(delete("/api/categories/" + groceriesId)).andExpect(status().isOk());
         mockMvc.perform(delete("/api/categories/" + bonusId)).andExpect(status().isOk());
+    }
+
+    @Test
+    void goalsAndCsvExportWorkEndToEnd() throws Exception {
+        MvcResult goalRes = mockMvc.perform(post("/api/goals")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Emergency Fund\",\"targetAmount\":10000,\"currentAmount\":2000,\"targetDate\":\"2027-06-30\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Emergency Fund"))
+                .andExpect(jsonPath("$.progressPercentage").value(20.0))
+                .andReturn();
+        String goalId = objectMapper.readTree(goalRes.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(post("/api/goals/" + goalId + "/contribute")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":3000}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentAmount").value(5000.0))
+                .andExpect(jsonPath("$.progressPercentage").value(50.0));
+
+        mockMvc.perform(delete("/api/goals/" + goalId))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/transactions/export"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", org.hamcrest.Matchers.containsString("text/csv")));
     }
 }
