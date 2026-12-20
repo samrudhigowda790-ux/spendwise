@@ -49,17 +49,44 @@
         setTimeout(() => toast.remove(), 3500);
     };
 
-    async function api(url, options = {}) {
+    const getApiBaseUrl = () => {
+        const raw = (window.SPENDWISE_CONFIG && window.SPENDWISE_CONFIG.apiBaseUrl) || '';
+        return raw.trim().replace(/\/+$/, '');
+    };
+
+    async function api(path, options = {}) {
         setLoading(true);
+        const url = `${getApiBaseUrl()}${path}`;
         try {
-            const res = await fetch(url, {
-                headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-                ...options
-            });
+            let res;
+            try {
+                res = await fetch(url, {
+                    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+                    ...options
+                });
+            } catch (networkErr) {
+                throw new Error('Unable to reach the SpendWise backend. Please check your connection or backend URL.');
+            }
+
+            const contentType = res.headers.get('content-type') || '';
             const text = await res.text();
-            const data = text ? JSON.parse(text) : null;
+            let data = null;
+            if (text && contentType.includes('application/json')) {
+                try {
+                    data = JSON.parse(text);
+                } catch (parseErr) {
+                    throw new Error(`Received invalid JSON from server (${res.status}).`);
+                }
+            }
+
             if (!res.ok) {
-                throw new Error((data && data.message) ? data.message : `Request failed (${res.status})`);
+                if (data && data.message) {
+                    throw new Error(data.message);
+                }
+                if (res.status === 404) {
+                    throw new Error('API endpoint not found (404). Verify that the backend URL is configured.');
+                }
+                throw new Error(`Server error (${res.status}). Please try again.`);
             }
             return data;
         } finally {
@@ -72,6 +99,7 @@
         transactions: 'Transactions',
         categories: 'Categories',
         budgets: 'Budgets',
+        goals: 'Savings Goals',
         analytics: 'Analytics'
     };
 
@@ -116,11 +144,11 @@
         const ctx = document.getElementById(canvasId);
         if (!ctx || typeof Chart === 'undefined') return;
         Chart.defaults.color = '#96958C';
-        Chart.defaults.borderColor = '#30322F';
+        Chart.defaults.borderColor = '#252925';
         state.charts[canvasId] = new Chart(ctx, config);
     };
 
-    const chartPalette = ['#C47B55', '#7D9B76', '#C89B54', '#7E8D85', '#A96B52', '#5F7161', '#8C8B82'];
+    const chartPalette = ['#C47B55', '#7D9B76', '#D6AD69', '#C46D5E', '#7E8D85', '#A96B52', '#5F7161'];
 
     async function loadCategories() {
         state.categories = await api('/api/categories');
@@ -150,8 +178,24 @@
 
         const savEl = document.getElementById('dashMonthSavings');
         savEl.textContent = formatCurrency(data.monthSavings);
-        savEl.className = 'kpi-value ' + (data.monthSavings >= 0 ? 'text-income' : 'text-expense');
+        savEl.className = 'hero-sub-val ' + (data.monthSavings >= 0 ? 'text-income' : 'text-expense');
         document.getElementById('dashStatusMessage').textContent = data.statusMessage || '';
+        document.getElementById('dashSavingsRateBadge').textContent = `${Number(data.savingsRate || 0).toFixed(1)}% saved`;
+
+        const insightsCard = document.getElementById('dashInsightsCard');
+        const insightsGrid = document.getElementById('dashInsightsGrid');
+        const insights = data.insights || [];
+        if (insights.length > 0) {
+            insightsCard.classList.remove('hidden');
+            insightsGrid.innerHTML = insights.map(ins => `
+                <div class="insight-item insight-${escapeHtml(ins.tone || 'neutral')}">
+                    <div class="insight-title">${escapeHtml(ins.title)}</div>
+                    <div class="insight-detail">${escapeHtml(ins.detail)}</div>
+                </div>
+            `).join('');
+        } else {
+            insightsCard.classList.add('hidden');
+        }
 
         if (data.prevMonthHasData) {
             document.getElementById('dashIncomeCompare').textContent = `Prev (${data.prevMonth}): ${formatCurrency(data.prevMonthIncome)}`;
@@ -271,12 +315,16 @@
         const type = document.getElementById('txTypeFilter').value;
         const category = document.getElementById('txCategoryFilter').value;
         const month = document.getElementById('txMonthFilter').value;
+        const startDate = document.getElementById('txStartDateFilter').value;
+        const endDate = document.getElementById('txEndDateFilter').value;
         const search = document.getElementById('txSearchInput').value.trim();
 
         const params = new URLSearchParams();
         if (type) params.set('type', type);
         if (category) params.set('category', category);
         if (month) params.set('month', month);
+        if (startDate) params.set('startDate', startDate);
+        if (endDate) params.set('endDate', endDate);
         if (search) params.set('search', search);
 
         const list = await api(`/api/transactions?${params.toString()}`);
@@ -545,6 +593,76 @@
         });
     };
 
+    // PAGE 4B: GOALS
+    async function loadGoalsPage() {
+        const goals = await api('/api/goals');
+        const grid = document.getElementById('goalsGrid');
+        const empty = document.getElementById('goalsEmptyState');
+        if (!goals || goals.length === 0) {
+            grid.innerHTML = '';
+            empty.classList.remove('hidden');
+            return;
+        }
+        empty.classList.add('hidden');
+        grid.innerHTML = goals.map(g => {
+            const cls = g.status === 'COMPLETED' ? 'normal' : 'approaching';
+            const badgeText = g.status === 'COMPLETED' ? 'Completed' : `${g.progressPercentage.toFixed(0)}%`;
+            return `
+                <article class="item-card">
+                    <div class="item-card-top">
+                        <div>
+                            <div class="item-card-title">${escapeHtml(g.name)}</div>
+                            <div class="item-card-meta">Target date: ${escapeHtml(g.targetDate)}</div>
+                        </div>
+                        <span class="badge badge-${cls}">${badgeText}</span>
+                    </div>
+                    <div class="progress-track">
+                        <div class="progress-fill progress-normal" style="width: ${g.progressPercentage}%"></div>
+                    </div>
+                    <div class="budget-numbers">
+                        <span>Saved: ${formatCurrency(g.currentAmount)}</span>
+                        <span>Goal: ${formatCurrency(g.targetAmount)}</span>
+                    </div>
+                    <div class="budget-numbers">
+                        <span>Remaining</span>
+                        <strong>${formatCurrency(g.remainingAmount)}</strong>
+                    </div>
+                    <div class="item-card-actions">
+                        <button class="btn btn-primary btn-sm" onclick="openContributeModal('${escapeHtml(g.id)}')">Add Funds</button>
+                        <button class="btn btn-secondary btn-sm" onclick="confirmDeleteGoal('${escapeHtml(g.id)}', '${escapeHtml(g.name)}')">Delete</button>
+                    </div>
+                </article>
+            `;
+        }).join('');
+    }
+
+    window.openGoalModal = () => {
+        document.getElementById('goalForm').reset();
+        document.getElementById('goalFormError').classList.add('hidden');
+        document.getElementById('goalModal').classList.remove('hidden');
+        document.getElementById('goalNameInput').focus();
+    };
+
+    window.openContributeModal = (id) => {
+        document.getElementById('goalContributeForm').reset();
+        document.getElementById('goalContributeId').value = id;
+        document.getElementById('goalContributeError').classList.add('hidden');
+        document.getElementById('goalContributeModal').classList.remove('hidden');
+        document.getElementById('goalContributeAmount').focus();
+    };
+
+    window.confirmDeleteGoal = (id, name) => {
+        openConfirm(`Delete savings goal "${name}"?`, async () => {
+            try {
+                await api(`/api/goals/${encodeURIComponent(id)}`, { method: 'DELETE' });
+                showToast('Goal deleted');
+                await loadGoalsPage();
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        });
+    };
+
     // PAGE 5: ANALYTICS
     async function loadAnalyticsPage() {
         const month = document.getElementById('analyticsMonthInput').value || currentMonthStr();
@@ -622,6 +740,7 @@
             else if (state.currentPage === 'transactions') await loadTransactions();
             else if (state.currentPage === 'categories') await loadCategoriesPage();
             else if (state.currentPage === 'budgets') await loadBudgetsPage();
+            else if (state.currentPage === 'goals') await loadGoalsPage();
             else if (state.currentPage === 'analytics') await loadAnalyticsPage();
         } catch (err) {
             showToast(err.message, 'error');
@@ -645,7 +764,7 @@
 
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
-                ['transactionModal', 'categoryModal', 'budgetModal', 'confirmModal'].forEach(closeModal);
+                ['transactionModal', 'categoryModal', 'budgetModal', 'goalModal', 'goalContributeModal', 'confirmModal'].forEach(closeModal);
             }
         });
 
@@ -657,7 +776,7 @@
             loadBudgetsPage();
         });
 
-        ['txTypeFilter', 'txCategoryFilter', 'txMonthFilter'].forEach(id => {
+        ['txTypeFilter', 'txCategoryFilter', 'txMonthFilter', 'txStartDateFilter', 'txEndDateFilter'].forEach(id => {
             document.getElementById(id).addEventListener('change', loadTransactions);
         });
         document.getElementById('txSearchInput').addEventListener('input', loadTransactions);
@@ -670,8 +789,13 @@
             document.getElementById('txTypeFilter').value = '';
             document.getElementById('txCategoryFilter').value = '';
             document.getElementById('txMonthFilter').value = '';
+            document.getElementById('txStartDateFilter').value = '';
+            document.getElementById('txEndDateFilter').value = '';
             document.getElementById('txSortSelect').value = 'date-desc';
             loadTransactions();
+        });
+        document.getElementById('txExportCsvBtn').addEventListener('click', () => {
+            window.location.href = `${getApiBaseUrl()}/api/transactions/export`;
         });
 
         document.getElementById('txTypeInput').addEventListener('change', () => syncTransactionModalType('General'));
@@ -786,6 +910,44 @@
                 }
                 closeModal('budgetModal');
                 await refreshCurrentPage();
+            } catch (err) {
+                errBox.textContent = err.message;
+                errBox.classList.remove('hidden');
+            }
+        });
+
+        document.getElementById('goalForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const errBox = document.getElementById('goalFormError');
+            errBox.classList.add('hidden');
+            const payload = {
+                name: document.getElementById('goalNameInput').value,
+                targetAmount: parseFloat(document.getElementById('goalTargetInput').value),
+                currentAmount: parseFloat(document.getElementById('goalCurrentInput').value) || 0,
+                targetDate: document.getElementById('goalDateInput').value
+            };
+            try {
+                await api('/api/goals', { method: 'POST', body: JSON.stringify(payload) });
+                showToast('Savings goal created');
+                closeModal('goalModal');
+                await loadGoalsPage();
+            } catch (err) {
+                errBox.textContent = err.message;
+                errBox.classList.remove('hidden');
+            }
+        });
+
+        document.getElementById('goalContributeForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const errBox = document.getElementById('goalContributeError');
+            errBox.classList.add('hidden');
+            const id = document.getElementById('goalContributeId').value;
+            const amount = parseFloat(document.getElementById('goalContributeAmount').value);
+            try {
+                await api(`/api/goals/${encodeURIComponent(id)}/contribute`, { method: 'POST', body: JSON.stringify({ amount }) });
+                showToast('Contribution added');
+                closeModal('goalContributeModal');
+                await loadGoalsPage();
             } catch (err) {
                 errBox.textContent = err.message;
                 errBox.classList.remove('hidden');

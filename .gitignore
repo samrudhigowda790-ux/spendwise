@@ -1,0 +1,16 @@
+# Compiled Java & Maven outputs
+out/
+*.class
+web/target/
+
+# Local runtime CSV data & credentials
+data/
+db.properties
+.env
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/

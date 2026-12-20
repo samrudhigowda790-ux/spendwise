@@ -50,12 +50,21 @@ public class SpendWiseService {
     // --- Transactions ---
 
     public synchronized List<TransactionResponse> listTransactions(String type, String category, String month, String search) {
+        return listTransactions(type, category, month, search, null, null);
+    }
+
+    public synchronized List<TransactionResponse> listTransactions(String type, String category, String month,
+                                                                 String search, String startDate, String endDate) {
         List<Transaction> all = transactionManager.getAllTransactions();
         List<TransactionResponse> result = new ArrayList<>();
         TransactionType filterType = (type != null && !type.trim().isEmpty())
                 ? InputValidator.parseTransactionType(type) : null;
         YearMonth filterMonth = (month != null && !month.trim().isEmpty())
                 ? InputValidator.parseMonth(month) : null;
+        LocalDate fromDate = (startDate != null && !startDate.trim().isEmpty())
+                ? InputValidator.parseDate(startDate, false) : null;
+        LocalDate toDate = (endDate != null && !endDate.trim().isEmpty())
+                ? InputValidator.parseDate(endDate, false) : null;
         String filterCategory = (category != null && !category.trim().isEmpty())
                 ? category.trim() : null;
         String q = (search != null && !search.trim().isEmpty())
@@ -65,6 +74,8 @@ public class SpendWiseService {
             if (filterType != null && t.getType() != filterType) continue;
             if (filterCategory != null && !t.getCategory().equalsIgnoreCase(filterCategory)) continue;
             if (filterMonth != null && !YearMonth.from(t.getDate()).equals(filterMonth)) continue;
+            if (fromDate != null && t.getDate().isBefore(fromDate)) continue;
+            if (toDate != null && t.getDate().isAfter(toDate)) continue;
             if (q != null) {
                 String haystack = (t.getId() + " " + t.getCategory() + " " + t.getDescription() + " " + t.getExtraDetail()).toLowerCase();
                 if (!haystack.contains(q)) continue;
@@ -74,6 +85,31 @@ public class SpendWiseService {
         result.sort(Comparator.comparing(TransactionResponse::getDate).reversed()
                 .thenComparing(TransactionResponse::getId));
         return result;
+    }
+
+    public synchronized String exportTransactionsCsv() {
+        List<TransactionResponse> all = listTransactions(null, null, null, null);
+        StringBuilder sb = new StringBuilder();
+        sb.append("ID,Date,Type,Category,Amount,Description,Details\n");
+        for (TransactionResponse tx : all) {
+            sb.append(csvCell(tx.getId())).append(',')
+              .append(csvCell(tx.getDate())).append(',')
+              .append(csvCell(tx.getType())).append(',')
+              .append(csvCell(tx.getCategory())).append(',')
+              .append(tx.getAmount()).append(',')
+              .append(csvCell(tx.getDescription())).append(',')
+              .append(csvCell(tx.getExtraDetail())).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static String csvCell(String val) {
+        if (val == null) return "";
+        String cleaned = val.replace("\r", " ").replace("\n", " ");
+        if (cleaned.contains(",") || cleaned.contains("\"")) {
+            return "\"" + cleaned.replace("\"", "\"\"") + "\"";
+        }
+        return cleaned;
     }
 
     public synchronized TransactionResponse getTransaction(String id) {
@@ -354,6 +390,14 @@ public class SpendWiseService {
             recent = recent.subList(0, 6);
         }
 
+        double savingsRate = (monthIncome > 0)
+                ? Math.round(((monthSavings / monthIncome) * 100.0) * 10.0) / 10.0
+                : 0.0;
+
+        List<Map<String, String>> insights = buildInsights(
+                monthly, monthIncome, monthExpense, monthSavings, savingsRate,
+                prevMonthly, prevExpense, categoryBreakdown, monthBudgets);
+
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("currentMonth", targetMonth.toString());
         payload.put("prevMonth", prevMonth.toString());
@@ -364,6 +408,8 @@ public class SpendWiseService {
         payload.put("monthIncome", monthIncome);
         payload.put("monthExpenses", monthExpense);
         payload.put("monthSavings", monthSavings);
+        payload.put("savingsRate", savingsRate);
+        payload.put("insights", insights);
         payload.put("statusMessage", SavingsCalculator.getFinancialStatusMessage(monthSavings));
         payload.put("transactionCount", all.size());
         payload.put("monthTransactionCount", monthly.size());
@@ -484,5 +530,89 @@ public class SpendWiseService {
             series.add(point);
         }
         return series;
+    }
+
+    private List<Map<String, String>> buildInsights(
+            List<Transaction> monthly,
+            double monthIncome,
+            double monthExpense,
+            double monthSavings,
+            double savingsRate,
+            List<Transaction> prevMonthly,
+            double prevExpense,
+            Map<String, Double> categoryBreakdown,
+            List<BudgetResponse> monthBudgets) {
+
+        List<Map<String, String>> insights = new ArrayList<>();
+        if (monthly.isEmpty()) {
+            return insights;
+        }
+
+        if (monthIncome > 0) {
+            if (monthSavings < 0) {
+                insights.add(Map.of(
+                        "tone", "warning",
+                        "title", "Expenses exceed income",
+                        "detail", String.format("Your spending exceeded income by ₹%.2f this month.", Math.abs(monthSavings))
+                ));
+            } else {
+                insights.add(Map.of(
+                        "tone", "positive",
+                        "title", String.format("%.1f%% savings rate", savingsRate),
+                        "detail", String.format("You saved ₹%.2f out of ₹%.2f earned this month.", monthSavings, monthIncome)
+                ));
+            }
+        }
+
+        if (!prevMonthly.isEmpty() && prevExpense > 0) {
+            double diffPct = ((monthExpense - prevExpense) / prevExpense) * 100.0;
+            if (diffPct > 5.0) {
+                insights.add(Map.of(
+                        "tone", "warning",
+                        "title", String.format("Spending up %.1f%%", diffPct),
+                        "detail", String.format("Monthly expenses rose from ₹%.2f to ₹%.2f compared to last month.", prevExpense, monthExpense)
+                ));
+            } else if (diffPct < -5.0) {
+                insights.add(Map.of(
+                        "tone", "positive",
+                        "title", String.format("Spending down %.1f%%", Math.abs(diffPct)),
+                        "detail", String.format("You spent ₹%.2f less than last month.", prevExpense - monthExpense)
+                ));
+            }
+        }
+
+        String topCat = null;
+        double topAmt = 0.0;
+        for (Map.Entry<String, Double> e : categoryBreakdown.entrySet()) {
+            if (topCat == null || e.getValue() > topAmt) {
+                topCat = e.getKey();
+                topAmt = e.getValue();
+            }
+        }
+        if (topCat != null && monthExpense > 0) {
+            double share = (topAmt / monthExpense) * 100.0;
+            insights.add(Map.of(
+                    "tone", "neutral",
+                    "title", "Top category: " + topCat,
+                    "detail", String.format("%s accounts for %.1f%% (₹%.2f) of this month's expenses.", topCat, share, topAmt)
+            ));
+        }
+
+        for (BudgetResponse b : monthBudgets) {
+            if ("EXCEEDED".equals(b.getStatus())) {
+                insights.add(Map.of(
+                        "tone", "warning",
+                        "title", b.getCategory() + " budget exceeded",
+                        "detail", String.format("Spent ₹%.2f against a ₹%.2f limit.", b.getSpentAmount(), b.getBudgetAmount())
+                ));
+            } else if ("APPROACHING".equals(b.getStatus())) {
+                insights.add(Map.of(
+                        "tone", "accent",
+                        "title", b.getCategory() + " budget at " + String.format("%.0f%%", b.getUsagePercentage()),
+                        "detail", String.format("₹%.2f remaining before reaching your monthly limit.", b.getRemainingAmount())
+                ));
+            }
+        }
+        return insights;
     }
 }
